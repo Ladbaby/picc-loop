@@ -705,6 +705,19 @@ function formatMsUntilNextFire(): number {
 // ---------------------------------------------------------------------------
 
 function acquireLockOrStealStale(path: string): boolean {
+	// The lock lives at `<cwd>/.pi/scheduled_tasks.lock`, but a project that has
+	// never run picc-loop (or any .pi-writing extension) has no `.pi/` directory
+	// yet. `open(..., "wx")` then fails with ENOENT instead of EEXIST, which is
+	// NOT the "another session holds the lock" case below — every path in that
+	// branch still calls open(), so the session can never become leader and
+	// durable jobs silently never schedule. Create the directory first; it is
+	// also where a durable job's scheduled_tasks.json will be written.
+	try {
+		mkdirSync(dirname(path), { recursive: true });
+	} catch (err) {
+		// Read-only or otherwise unwritable cwd: fall through and let the
+		// open() below fail with a real diagnostic.
+	}
 	try {
 		const fd = openSync(path, "wx");
 		lockFd = fd;
